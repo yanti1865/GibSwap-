@@ -1,0 +1,2241 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GibSwap DEX — Decentralized Exchange Protocol</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Ethers.js v6 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+  <!-- GSAP & ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <!-- Lenis Smooth Scroll -->
+  <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            gibBlue: '#2563EB',
+            gibOrange: '#F97316',
+            darkBg: '#090D16',
+            cardBg: '#111827',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090D16;
+      color: #F3F4F6;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(37, 99, 235, 0.14), transparent 38%),
+        radial-gradient(circle at 85% 80%, rgba(249, 115, 22, 0.10), transparent 38%);
+      background-attachment: fixed;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.72);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .nav-active {
+      color: #ffffff;
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid rgba(37, 99, 235, 0.45);
+    }
+    @keyframes slideIn {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-anim {
+      animation: slideIn 0.25s ease-out forwards;
+    }
+    @keyframes heroBgFloat {
+      0%, 100% { transform: translate(-50%, -50%) scale(1) rotate(-3deg); opacity: 0.14; }
+      50% { transform: translate(-50%, -54%) scale(1.06) rotate(3deg); opacity: 0.22; }
+    }
+    @keyframes heroBgPulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.22; }
+      50% { transform: translate(-50%, -50%) scale(1.12); opacity: 0.35; }
+    }
+    .hero-bg-logo {
+      animation: heroBgFloat 9s ease-in-out infinite;
+    }
+    .hero-bg-glow {
+      animation: heroBgPulse 7s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-blue-600 selection:text-white">
+
+  <!-- TOAST NOTIFICATION CONTAINER (Replaces alert) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
+
+  <!-- ADD LIQUIDITY MODAL -->
+  <div id="addLiquidityModal" class="hidden fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-700/80 space-y-5 relative toast-anim">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            Add Liquidity
+            <span id="lpFeeTierBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600/20 text-blue-400">V3 • 0.05%</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5" id="lpPairTitle">ETH / USDC Pool</p>
+        </div>
+        <button onclick="closeAddLiquidityModal()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Token A Input -->
+      <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-blue-500/60 transition space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span id="lpTokenALabel">ETH</span>
+          <span>Balance: <span id="lpBalanceA" class="text-slate-200 font-medium">0.00 ETH</span></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <input type="number" id="lpAmountA" oninput="calculateLpPair('A')" placeholder="0.0" min="0" step="any" class="bg-transparent text-2xl font-bold text-white outline-none w-full" />
+          <button onclick="setLpMax('A')" class="text-[11px] px-2.5 py-1 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 font-semibold transition">MAX</button>
+        </div>
+      </div>
+
+      <!-- Plus Divider -->
+      <div class="flex justify-center -my-3 relative z-10">
+        <div class="w-8 h-8 rounded-xl bg-slate-800 border-4 border-[#0f1623] text-slate-300 flex items-center justify-center">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+        </div>
+      </div>
+
+      <!-- Token B Input -->
+      <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-blue-500/60 transition space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span id="lpTokenBLabel">USDC</span>
+          <span>Balance: <span id="lpBalanceB" class="text-slate-200 font-medium">0.00 USDC</span></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <input type="number" id="lpAmountB" oninput="calculateLpPair('B')" placeholder="0.0" min="0" step="any" class="bg-transparent text-2xl font-bold text-white outline-none w-full" />
+          <button onclick="setLpMax('B')" class="text-[11px] px-2.5 py-1 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 font-semibold transition">MAX</button>
+        </div>
+      </div>
+
+      <!-- Pool Details -->
+      <div class="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-xs space-y-2">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Estimated APR</span>
+          <span id="lpAprValue" class="text-emerald-400 font-bold">24.8%</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Price Ratio</span>
+          <span id="lpRatioValue" class="text-slate-200 font-medium">1 ETH = 3,420.00 USDC</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Network</span>
+          <span class="text-blue-400 font-semibold">Base Mainnet</span>
+        </div>
+      </div>
+
+      <button onclick="submitAddLiquidity()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-orange-500 hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-blue-600/20 transition">
+        Confirm Add Liquidity
+      </button>
+    </div>
+  </div>
+
+  <!-- TOKEN SELECTOR MODAL (Custom Layer for Swap) -->
+  <div id="tokenSelectorModal" class="hidden fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-slate-700/80 space-y-4 toast-anim">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Select a token</h3>
+        <button onclick="closeTokenModal()" class="p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Search Input -->
+      <div class="flex items-center gap-2.5 bg-slate-950/80 border border-slate-800 focus-within:border-blue-500/60 rounded-2xl px-3.5 py-2.5 transition">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
+        <input
+          type="text"
+          id="tokenSearchInput"
+          oninput="renderTokenList()"
+          placeholder="Search token name or symbol..."
+          class="bg-transparent text-sm text-white placeholder-slate-500 outline-none w-full"
+        />
+      </div>
+
+      <!-- Token List -->
+      <div id="tokenListContainer" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- STAKE LP MODAL (Farming) -->
+  <div id="stakeLpModal" class="hidden fixed inset-0 z-[92] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-700/80 space-y-5 relative toast-anim">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            Stake LP Tokens
+            <span id="stakeLpMultiplierBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">40x</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5" id="stakeLpPairTitle">GIB-ETH LP Farm</p>
+        </div>
+        <button onclick="closeStakeLpModal()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- LP Token Input -->
+      <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-blue-500/60 transition space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span id="stakeLpTokenLabel">GIB-ETH LP</span>
+          <span>Balance: <span id="stakeLpBalance" class="text-slate-200 font-medium">0.00 LP</span></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <input type="number" id="stakeLpAmount" placeholder="0.0" min="0" step="any" class="bg-transparent text-2xl font-bold text-white outline-none w-full" />
+          <button onclick="setStakeLpPercent(1)" class="text-[11px] px-2.5 py-1 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 font-semibold transition">MAX</button>
+        </div>
+        <div class="flex gap-1.5 pt-1">
+          <button onclick="setStakeLpPercent(0.25)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">25%</button>
+          <button onclick="setStakeLpPercent(0.5)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">50%</button>
+          <button onclick="setStakeLpPercent(0.75)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">75%</button>
+        </div>
+      </div>
+
+      <!-- Farm Summary -->
+      <div class="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-xs space-y-2">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Total APR</span>
+          <span id="stakeLpAprValue" class="text-emerald-400 font-bold">112.4%</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Reward Token</span>
+          <span class="text-orange-400 font-semibold">$GIB</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Network</span>
+          <span class="text-blue-400 font-semibold">Base Mainnet</span>
+        </div>
+      </div>
+
+      <button onclick="submitStakeLp()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-orange-500 hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-blue-600/20 transition">
+        Confirm Stake LP
+      </button>
+    </div>
+  </div>
+
+  <!-- STAKE $GIB MODAL (Staking) -->
+  <div id="stakeGibModal" class="hidden fixed inset-0 z-[92] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-700/80 space-y-5 relative toast-anim">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            Stake $GIB
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">Auto-Compound</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Single-Sided $GIB Staking Pool</p>
+        </div>
+        <button onclick="closeStakeGibModal()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- $GIB Input -->
+      <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-orange-500/60 transition space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Amount to Stake</span>
+          <span>Balance: <span id="stakeGibBalance" class="text-slate-200 font-medium">0 GIB</span></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <input type="number" id="stakeGibAmount" placeholder="0.0" min="0" step="any" class="bg-transparent text-2xl font-bold text-white outline-none w-full" />
+          <button onclick="setStakeGibPercent(1)" class="text-[11px] px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 font-semibold transition">MAX</button>
+        </div>
+        <div class="flex gap-1.5 pt-1">
+          <button onclick="setStakeGibPercent(0.25)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">25%</button>
+          <button onclick="setStakeGibPercent(0.5)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">50%</button>
+          <button onclick="setStakeGibPercent(0.75)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">75%</button>
+        </div>
+      </div>
+
+      <!-- Lock Period Selector -->
+      <div class="space-y-2">
+        <span class="text-xs text-slate-400 font-medium">Select Lock Period</span>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="selectGibLockPeriod(7, '18.5%')" id="lock-7" class="py-2 rounded-xl border border-slate-700 bg-slate-900/70 text-xs font-bold text-slate-300 hover:border-orange-500/50 transition">7 Days</button>
+          <button type="button" onclick="selectGibLockPeriod(30, '26.0%')" id="lock-30" class="py-2 rounded-xl border border-slate-700 bg-slate-900/70 text-xs font-bold text-slate-300 hover:border-orange-500/50 transition">30 Days</button>
+          <button type="button" onclick="selectGibLockPeriod(90, '34.2%')" id="lock-90" class="py-2 rounded-xl border border-orange-500/60 bg-orange-500/20 text-xs font-bold text-orange-400 transition">90 Days</button>
+        </div>
+      </div>
+
+      <!-- Staking Summary -->
+      <div class="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-xs space-y-2">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Estimated APY</span>
+          <span id="stakeGibApyValue" class="text-emerald-400 font-bold">34.2%</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Lock Duration</span>
+          <span id="stakeGibDurationValue" class="text-slate-200 font-medium">90 Days</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Network</span>
+          <span class="text-blue-400 font-semibold">Base Mainnet</span>
+        </div>
+      </div>
+
+      <button onclick="submitStakeGib()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-blue-600 hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-orange-500/20 transition">
+        Confirm Stake $GIB
+      </button>
+    </div>
+  </div>
+
+  <!-- NAVBAR -->
+  <header class="sticky top-0 z-50 glass border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      
+      <!-- GibSwap Logo (Inline SVG) -->
+      <button onclick="switchPage('home')" class="flex items-center gap-3 group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center p-1 shadow-lg group-hover:border-blue-500/50 transition">
+          <svg viewBox="0 0 100 100" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M78 30C70 19 56 12 41 14C20 17 8 36 12 57C16 78 35 90 56 86C72 83 84 71 87 56H52V42H94" stroke="#2563EB" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M68 48L44 48L53 39" stroke="#F97316" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M32 58L56 58L47 67" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="text-left leading-tight">
+          <span class="font-extrabold text-lg tracking-tight text-white">GIB<span class="text-blue-500">SWAP</span></span>
+          <span class="block text-[10px] font-semibold tracking-widest text-slate-400 uppercase">DEX Protocol</span>
+        </div>
+      </button>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center gap-2 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+        <button onclick="switchPage('home')" id="nav-home" class="nav-active px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          <i data-lucide="compass" class="w-4 h-4"></i> Home & Info
+        </button>
+        <button onclick="switchPage('swap')" id="nav-swap" class="text-slate-400 hover:text-white px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Swap
+        </button>
+        <button onclick="switchPage('earn')" id="nav-earn" class="text-slate-400 hover:text-white px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+          <i data-lucide="layers" class="w-4 h-4"></i> Pool & Earn
+        </button>
+      </nav>
+
+      <!-- Right Actions: Network & Wallet -->
+      <div class="flex items-center gap-2.5">
+        <div class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Base Network
+        </div>
+        <button id="connectWalletBtn" onclick="connectWallet()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white text-sm font-semibold shadow-lg shadow-blue-600/20 transition flex items-center gap-2">
+          <i data-lucide="wallet" class="w-4 h-4"></i>
+          <span id="walletText">Connect Wallet</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav -->
+    <div class="md:hidden flex items-center justify-around border-t border-slate-800/80 px-2 py-2 bg-slate-950/60">
+      <button onclick="switchPage('home')" id="m-nav-home" class="text-blue-400 text-xs font-semibold flex flex-col items-center gap-1 p-1">
+        <i data-lucide="compass" class="w-4 h-4"></i> Info
+      </button>
+      <button onclick="switchPage('swap')" id="m-nav-swap" class="text-slate-400 text-xs font-semibold flex flex-col items-center gap-1 p-1">
+        <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Swap
+      </button>
+      <button onclick="switchPage('earn')" id="m-nav-earn" class="text-slate-400 text-xs font-semibold flex flex-col items-center gap-1 p-1">
+        <i data-lucide="layers" class="w-4 h-4"></i> Pool & Earn
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- PAGE 1: ABOUT, DOCS, ADVANTAGES, ROADMAP -->
+    <section id="page-home" class="relative overflow-hidden space-y-16">
+      
+      <!-- Animated Background Logo (Uses 1000114218.jpg with inline SVG fallback) -->
+      <div class="pointer-events-none select-none absolute inset-x-0 top-0 h-[560px] -z-10 overflow-hidden" aria-hidden="true">
+        <div class="hero-bg-glow absolute left-1/2 top-1/2 w-[320px] h-[320px] sm:w-[460px] sm:h-[460px] rounded-full bg-gradient-to-tr from-blue-600/30 via-transparent to-orange-500/25 blur-3xl"></div>
+        <div class="hero-bg-logo absolute left-1/2 top-1/2 w-[280px] h-[280px] sm:w-[420px] sm:h-[420px] flex items-center justify-center">
+          <img
+            src="1000114218.jpg"
+            alt=""
+            class="w-full h-full object-contain rounded-3xl mix-blend-lighten"
+            onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');"
+          />
+          <svg viewBox="0 0 100 100" class="hidden w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M78 30C70 19 56 12 41 14C20 17 8 36 12 57C16 78 35 90 56 86C72 83 84 71 87 56H52V42H94" stroke="#2563EB" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M68 48L44 48L53 39" stroke="#F97316" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M32 58L56 58L47 67" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Hero / About GibSwap -->
+      <div class="text-center max-w-3xl mx-auto pt-4 space-y-6">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-semibold">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Next-Gen Aggregator Architecture
+        </div>
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white">
+          Faster, Lighter & Transparent Crypto Swaps on <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-orange-400">GibSwap DEX</span>
+        </h1>
+        <p class="text-slate-400 text-base sm:text-lg leading-relaxed">
+          GibSwap is a non-custodial Decentralized Exchange (DEX) protocol that combines optimal liquidity routing with an ultra-lightweight interface. Full control of your assets remains in your wallet with no intermediaries.
+        </p>
+        <div class="flex flex-wrap justify-center gap-3 pt-2">
+          <button onclick="switchPage('swap')" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-lg shadow-blue-600/25 transition flex items-center gap-2">
+            Start Swapping Now <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+          <a href="#documentation" class="px-6 py-3 rounded-xl glass hover:border-slate-600 text-slate-200 font-semibold transition flex items-center gap-2">
+            <i data-lucide="book-open" class="w-4 h-4"></i> Read Documentation
+          </a>
+        </div>
+
+        <!-- Key Stats -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-8">
+          <div class="glass rounded-2xl p-4 text-center">
+            <p class="text-xs text-slate-400 uppercase font-semibold">Total Volume</p>
+            <p class="text-xl font-bold text-white mt-1">$142.8M+</p>
+          </div>
+          <div class="glass rounded-2xl p-4 text-center">
+            <p class="text-xs text-slate-400 uppercase font-semibold">Swap Fee</p>
+            <p class="text-xl font-bold text-emerald-400 mt-1">0.05% - 0.3%</p>
+          </div>
+          <div class="glass rounded-2xl p-4 text-center">
+            <p class="text-xs text-slate-400 uppercase font-semibold">Active Liquidity</p>
+            <p class="text-xl font-bold text-white mt-1">$28.4M</p>
+          </div>
+          <div class="glass rounded-2xl p-4 text-center">
+            <p class="text-xs text-slate-400 uppercase font-semibold">Routing Speed</p>
+            <p class="text-xl font-bold text-orange-400 mt-1">&lt; 1.2s</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Advantages -->
+      <div class="space-y-6">
+        <div class="flex items-center gap-3">
+          <div class="p-2 rounded-lg bg-blue-600/20 text-blue-400"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
+          <h2 class="text-2xl font-bold text-white">Why GibSwap</h2>
+        </div>
+        <div class="grid md:grid-cols-3 gap-5">
+          <div class="glass rounded-2xl p-6 space-y-3 hover:border-blue-500/40 transition">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center"><i data-lucide="zap" class="w-5 h-5"></i></div>
+            <h3 class="font-bold text-lg text-white">Ultra-Light Execution</h3>
+            <p class="text-sm text-slate-400 leading-relaxed">Built with smart routing and minimal browser overhead, ensuring snappy transactions even on mobile networks.</p>
+          </div>
+          <div class="glass rounded-2xl p-6 space-y-3 hover:border-orange-500/40 transition">
+            <div class="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center"><i data-lucide="git-merge" class="w-5 h-5"></i></div>
+            <h3 class="font-bold text-lg text-white">Best Price Routing</h3>
+            <p class="text-sm text-slate-400 leading-relaxed">Scans liquidity pools in real time to minimize slippage and maximize the tokens you receive.</p>
+          </div>
+          <div class="glass rounded-2xl p-6 space-y-3 hover:border-emerald-500/40 transition">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="lock" class="w-5 h-5"></i></div>
+            <h3 class="font-bold text-lg text-white">100% Non-Custodial</h3>
+            <p class="text-sm text-slate-400 leading-relaxed">GibSwap never holds your private keys or funds. Every transaction is signed directly through your wallet.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Brief Documentation -->
+      <div id="documentation" class="glass rounded-3xl p-6 sm:p-8 space-y-6">
+        <div class="flex items-center justify-between flex-wrap gap-4">
+          <div class="flex items-center gap-3">
+            <div class="p-2 rounded-lg bg-orange-500/20 text-orange-400"><i data-lucide="file-code-2" class="w-5 h-5"></i></div>
+            <h2 class="text-2xl font-bold text-white">Protocol Documentation</h2>
+          </div>
+          <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-mono">Architecture Version: v1.0</span>
+        </div>
+        <div class="grid md:grid-cols-2 gap-6 text-sm text-slate-300">
+          <div class="space-y-3">
+            <h3 class="font-bold text-white text-base">1. How Swaps Work</h3>
+            <p class="text-slate-400 leading-relaxed">The frontend sends a quote request to a secure serverless endpoint <code class="text-blue-300">/api/quote</code>. Once the user approves the transaction (<em>Approve</em>), the router smart contract executes the swap atomically.</p>
+            <h3 class="font-bold text-white text-base pt-2">2. Non-Custodial Security &amp; Slippage Guard</h3>
+            <p class="text-slate-400 leading-relaxed">Every swap is protected by automated on-chain slippage checks and transaction deadlines. If market prices shift beyond your set tolerance, the smart contract safely reverts the trade so your funds remain protected in your wallet.</p>
+          </div>
+          <div class="bg-slate-950/90 rounded-2xl p-4 border border-slate-800 font-mono text-xs space-y-2 overflow-x-auto">
+            <p class="text-slate-500">// Atomic Swap Execution Summary</p>
+            <p class="text-blue-400">STEP 1 <span class="text-slate-300">→ Verify wallet allowance &amp; token balance</span></p>
+            <p class="text-orange-400">STEP 2 <span class="text-slate-300">→ Scan optimal liquidity route (V2 / V3)</span></p>
+            <p class="text-emerald-400">STEP 3 <span class="text-slate-300">→ Execute trade with slippage guard</span></p>
+            <p class="text-slate-500 pt-2">// Protocol Guarantees</p>
+            <pre class="text-slate-300">{
+  "custody": "100% Non-Custodial",
+  "settlement": "Instant On-Chain",
+  "slippageGuard": "Active (Auto-Revert)",
+  "network": "Base Mainnet"
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Roadmap -->
+      <div class="space-y-6">
+        <div class="flex items-center gap-3">
+          <div class="p-2 rounded-lg bg-emerald-500/20 text-emerald-400"><i data-lucide="milestone" class="w-5 h-5"></i></div>
+          <h2 class="text-2xl font-bold text-white">Development Roadmap</h2>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass rounded-2xl p-5 border-t-2 border-t-emerald-500 space-y-2">
+            <span class="text-xs font-bold text-emerald-400">PHASE 1 • COMPLETED</span>
+            <h3 class="font-bold text-white">Foundation & Branding</h3>
+            <p class="text-xs text-slate-400">GibSwap visual identity, lightweight web interface, MetaMask wallet integration & Base network setup.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 border-t-2 border-t-blue-500 space-y-2">
+            <span class="text-xs font-bold text-blue-400">PHASE 2 • IN PROGRESS</span>
+            <h3 class="font-bold text-white">DEX Swap & Routing</h3>
+            <p class="text-xs text-slate-400">Aggregator API integration via serverless API proxy, slippage settings, and real-time price updates.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 border-t-2 border-t-orange-500 space-y-2">
+            <span class="text-xs font-bold text-orange-400">PHASE 3 • UPCOMING</span>
+            <h3 class="font-bold text-white">Pools, Farming & Staking</h3>
+            <p class="text-xs text-slate-400">Launch of Liquidity Pool (LP) provisioning, high-APY farming incentives, and $GIB governance token staking.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 border-t-2 border-t-purple-500 space-y-2">
+            <span class="text-xs font-bold text-purple-400">PHASE 4 • FUTURE</span>
+            <h3 class="font-bold text-white">Cross-Chain Expansion</h3>
+            <p class="text-xs text-slate-400">Multi-chain support (BNB Chain, Arbitrum, Solana) and automated Limit Order execution.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 2: SWAP MENU -->
+    <section id="page-swap" class="hidden max-w-5xl mx-auto pt-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- PRICE CHART PANEL (Uniswap Pool Style) -->
+        <div class="lg:col-span-7 glass rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 order-2 lg:order-1">
+          <!-- Chart Header -->
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <div class="flex -space-x-2">
+                  <span id="chartIconA" class="w-6 h-6 rounded-full ring-2 ring-slate-900 flex items-center justify-center shrink-0"></span>
+                  <span id="chartIconB" class="w-6 h-6 rounded-full ring-2 ring-slate-900 flex items-center justify-center shrink-0"></span>
+                </div>
+                <h3 id="chartPairTitle" class="text-base sm:text-lg font-bold text-white">ETH / USDC</h3>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-400 border border-pink-500/30">Uniswap V3</span>
+              </div>
+              <div class="flex items-baseline gap-2.5 flex-wrap">
+                <span id="chartLivePrice" class="text-2xl sm:text-3xl font-extrabold text-white">$3,420.00</span>
+                <span id="chartPriceChange" class="text-xs font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-lg">+2.45%</span>
+                <span id="chartTimeLabel" class="text-[11px] text-slate-400">Past Day</span>
+              </div>
+            </div>
+
+            <!-- Timeframe Selector -->
+            <div class="flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+              <button type="button" onclick="setChartTimeframe('1H')" id="tf-1H" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">1H</button>
+              <button type="button" onclick="setChartTimeframe('1D')" id="tf-1D" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white transition">1D</button>
+              <button type="button" onclick="setChartTimeframe('1W')" id="tf-1W" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">1W</button>
+              <button type="button" onclick="setChartTimeframe('1M')" id="tf-1M" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition">1M</button>
+              <button type="button" onclick="fetchCoinGeckoPrices(true)" id="refreshPriceBtn" title="Refresh harga dari CoinGecko" class="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition flex items-center justify-center">
+                <i data-lucide="refresh-cw" id="refreshPriceIcon" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Responsive Canvas Chart -->
+          <div class="relative w-full h-56 sm:h-64 rounded-2xl bg-slate-950/50 border border-slate-800/80 p-2 overflow-hidden">
+            <canvas id="priceChartCanvas" class="w-full h-full block"></canvas>
+            <div id="chartTooltip" class="hidden absolute pointer-events-none px-2.5 py-1 rounded-lg bg-slate-900/95 border border-slate-700 text-[11px] font-bold text-white shadow-lg"></div>
+          </div>
+
+          <!-- Chart Footer Info -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
+            <span class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Source: <strong class="text-slate-200">Uniswap V3 Pool (Base)</strong>
+            </span>
+            <a id="uniswapPoolLink" href="https://app.uniswap.org/explore/pools/base" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1 transition">
+              View on Uniswap <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </div>
+        </div>
+
+        <!-- SWAP CARD PANEL -->
+        <div class="lg:col-span-5 glass rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 order-1 lg:order-2">
+        
+        <!-- Swap Card Header -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-4">
+            <button type="button" id="swapTabBtn" onclick="switchSwapMode('swap')" class="text-white font-bold text-base border-b-2 border-blue-500 pb-1 transition">Swap</button>
+            <button type="button" id="limitTabBtn" onclick="switchSwapMode('limit')" class="text-slate-400 hover:text-slate-200 font-semibold text-base border-b-2 border-transparent pb-1 transition">Limit</button>
+          </div>
+          <button onclick="toggleSlippage()" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition flex items-center gap-1.5 text-xs font-semibold">
+            <span id="slippageLabel">0.5%</span>
+            <i data-lucide="settings-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- LIMIT ORDER PANEL (Hidden by default) -->
+        <div id="limitOrderSection" class="hidden space-y-3">
+          <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-orange-500/60 transition space-y-2">
+            <div class="flex justify-between text-xs text-slate-400">
+              <span>When 1 <strong id="limitSellSymbolLabel" class="text-slate-200">ETH</strong> is worth</span>
+              <button type="button" onclick="setLimitMarketPrice()" class="text-[11px] text-blue-400 hover:text-blue-300 font-semibold">Market</button>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <input type="number" id="limitTargetPrice" oninput="calculateLimitOrder()" placeholder="0.0" min="0" step="any" class="bg-transparent text-2xl font-bold text-white outline-none w-full" />
+              <span id="limitBuySymbolLabel" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 shrink-0">USDC</span>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span id="limitDiffText" class="text-[11px] text-slate-400">Target vs Market: 0.00%</span>
+              <div class="flex gap-1">
+                <button type="button" onclick="adjustLimitPrice(1.01)" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold transition">+1%</button>
+                <button type="button" onclick="adjustLimitPrice(1.05)" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold transition">+5%</button>
+                <button type="button" onclick="adjustLimitPrice(1.10)" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold transition">+10%</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 rounded-2xl p-3.5 border border-slate-800 flex items-center justify-between text-xs">
+            <span class="text-slate-400">Order Expiry</span>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="setLimitExpiry('1H')" id="exp-1H" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">1H</button>
+              <button type="button" onclick="setLimitExpiry('1D')" id="exp-1D" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">1D</button>
+              <button type="button" onclick="setLimitExpiry('7D')" id="exp-7D" class="px-2 py-1 rounded-lg bg-blue-600 text-white font-semibold transition">7D</button>
+              <button type="button" onclick="setLimitExpiry('30D')" id="exp-30D" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">30D</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slippage Panel -->
+        <div id="slippagePanel" class="hidden p-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-between text-xs">
+          <span class="text-slate-400 font-medium">Slippage Tolerance:</span>
+          <div class="flex gap-1.5">
+            <button onclick="setSlippage('0.1%')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-white transition">0.1%</button>
+            <button onclick="setSlippage('0.5%')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white transition">0.5%</button>
+            <button onclick="setSlippage('1.0%')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-white transition">1.0%</button>
+          </div>
+        </div>
+
+        <!-- Sell Token Input -->
+        <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 focus-within:border-blue-500/60 transition space-y-2">
+          <div class="flex justify-between text-xs text-slate-400">
+            <span>You Pay</span>
+            <span>Balance: <span class="text-slate-200 font-medium" id="sellBalance">0.00 ETH</span></span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <input type="number" id="sellAmount" oninput="calculateSwap()" placeholder="0.0" value="1" min="0" step="any" class="bg-transparent text-2xl sm:text-3xl font-bold text-white outline-none w-full" />
+            <button type="button" onclick="openTokenModal('sell')" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-xl border border-slate-700 shrink-0 transition">
+              <span id="sellTokenIcon" class="w-6 h-6 rounded-full flex items-center justify-center shrink-0"></span>
+              <span id="sellTokenLabel" class="text-white font-bold text-sm">ETH</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+            </button>
+            <input type="hidden" id="sellToken" value="ETH" />
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-xs text-slate-500" id="sellUsd">≈ $3,420.00</span>
+            <div class="flex gap-1.5">
+              <button onclick="setPercent(0.25)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">25%</button>
+              <button onclick="setPercent(0.5)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">50%</button>
+              <button onclick="setPercent(0.75)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition">75%</button>
+              <button onclick="setPercent(1)" class="text-[11px] px-2 py-0.5 rounded bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 font-semibold transition">MAX</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reverse Direction Button -->
+        <div class="flex justify-center -my-3 relative z-10">
+          <button onclick="reverseTokens()" class="w-10 h-10 rounded-xl bg-slate-800 border-4 border-[#0f1623] hover:bg-blue-600 text-white flex items-center justify-center transition shadow-lg">
+            <i data-lucide="arrow-down-up" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Buy Token Output -->
+        <div class="bg-slate-950/70 rounded-2xl p-4 border border-slate-800 space-y-2">
+          <div class="flex justify-between text-xs text-slate-400">
+            <span>You Receive (Estimated)</span>
+            <span>Balance: <span class="text-slate-200 font-medium" id="buyBalance">0.00 USDC</span></span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <input type="text" id="buyAmount" readonly value="3,420" class="bg-transparent text-2xl sm:text-3xl font-bold text-white outline-none w-full" />
+            <button type="button" onclick="openTokenModal('buy')" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-xl border border-slate-700 shrink-0 transition">
+              <span id="buyTokenIcon" class="w-6 h-6 rounded-full flex items-center justify-center shrink-0"></span>
+              <span id="buyTokenLabel" class="text-white font-bold text-sm">USDC</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+            </button>
+            <input type="hidden" id="buyToken" value="USDC" />
+          </div>
+          <div class="text-xs text-slate-500" id="rateInfo">1 ETH = 3,420.00 USDC</div>
+        </div>
+
+        <!-- Route & Gas Details -->
+        <div class="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-xs space-y-2">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Best Route</span>
+            <span class="text-blue-400 font-semibold flex items-center gap-1"><i data-lucide="route" class="w-3.5 h-3.5"></i> GibSwap Auto-Router</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Estimated Gas Fee</span>
+            <span id="estimatedGasText" class="text-slate-200">~$0.04 (Base)</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Price Impact</span>
+            <span id="priceImpactText" class="text-emerald-400 font-semibold">&lt; 0.01%</span>
+          </div>
+        </div>
+
+        <!-- Execute Swap Button -->
+        <button id="swapBtn" onclick="executeSwap()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-orange-500 hover:opacity-95 disabled:opacity-60 text-white font-bold text-base shadow-lg shadow-blue-600/20 transition">
+          Confirm Swap
+        </button>
+
+        <!-- Open Limit Orders (Shown only in Limit mode) -->
+        <div id="openLimitOrdersContainer" class="hidden pt-3 border-t border-slate-800/80 space-y-2.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-orange-400"></i>
+              Open Limit Orders
+            </span>
+          </div>
+          <div id="openLimitOrdersList" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 text-xs">
+            <p class="text-slate-500 text-center py-2 text-[11px]">No open limit orders.</p>
+          </div>
+        </div>
+
+        <!-- Recent Transactions / txHistory -->
+        <div class="pt-3 border-t border-slate-800/80 space-y-2.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="history" class="w-3.5 h-3.5 text-blue-400"></i>
+              Recent Transactions
+            </span>
+            <button type="button" onclick="clearTxHistory()" class="text-[11px] text-slate-500 hover:text-slate-300 transition">Clear</button>
+          </div>
+          <div id="txHistoryList" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 text-xs">
+            <p class="text-slate-500 text-center py-2 text-[11px]">No transactions yet.</p>
+          </div>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: POOL & EARN (LIQUIDITY, FARMING, STAKING) -->
+    <section id="page-earn" class="hidden max-w-5xl mx-auto pt-4 space-y-6">
+      <!-- Header & Sub-Tabs -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Pool &amp; Earn</h2>
+          <p class="text-sm text-slate-400 mt-1">Provide liquidity, farm LP rewards, or stake $GIB to earn passive yield on Base Mainnet.</p>
+        </div>
+        <div class="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+          <button type="button" onclick="filterEarn('pool')" id="tab-pool" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition">Pools</button>
+          <button type="button" onclick="filterEarn('farming')" id="tab-farming" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Farming</button>
+          <button type="button" onclick="filterEarn('staking')" id="tab-staking" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Staking</button>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 1: LIQUIDITY POOLS -->
+      <div id="earn-pool" class="grid md:grid-cols-2 gap-4">
+        <div class="glass rounded-2xl p-5 space-y-4 hover:border-blue-500/40 transition">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold text-xs">E/U</div>
+              <div>
+                <h3 class="font-bold text-white text-base">ETH / USDC</h3>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600/20 text-blue-400">V3 • 0.05%</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400">APR</p>
+              <p class="text-lg font-extrabold text-emerald-400">24.8%</p>
+            </div>
+          </div>
+          <div class="flex justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-3">
+            <span>TVL: <strong class="text-slate-200">$14.2M</strong></span>
+            <span>24h Vol: <strong class="text-slate-200">$3.8M</strong></span>
+          </div>
+          <button type="button" onclick="openAddLiquidityModal('ETH', 'USDC', 'V3 • 0.05%', '24.8%')" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition">
+            Add Liquidity
+          </button>
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-4 hover:border-orange-500/40 transition">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center font-bold text-xs">G/E</div>
+              <div>
+                <h3 class="font-bold text-white text-base">GIB / ETH</h3>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">V3 • 0.30%</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400">APR</p>
+              <p class="text-lg font-extrabold text-emerald-400">68.5%</p>
+            </div>
+          </div>
+          <div class="flex justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-3">
+            <span>TVL: <strong class="text-slate-200">$6.4M</strong></span>
+            <span>24h Vol: <strong class="text-slate-200">$1.1M</strong></span>
+          </div>
+          <button type="button" onclick="openAddLiquidityModal('GIB', 'ETH', 'V3 • 0.30%', '68.5%')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-orange-500 hover:opacity-95 text-white text-xs font-bold transition">
+            Add Liquidity
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 2: FARMING -->
+      <div id="earn-farming" class="hidden grid md:grid-cols-2 gap-4">
+        <div class="glass rounded-2xl p-5 space-y-4 hover:border-orange-500/40 transition">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-white text-base flex items-center gap-2">
+                GIB-ETH LP
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400">40x</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-0.5">Earn $GIB rewards</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400">Farm APR</p>
+              <p class="text-lg font-extrabold text-emerald-400">112.4%</p>
+            </div>
+          </div>
+          <button type="button" onclick="openStakeLpModal('GIB-ETH', '40x', '112.4%')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-orange-500 hover:opacity-95 text-white text-xs font-bold transition">
+            Stake LP Tokens
+          </button>
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-4 hover:border-blue-500/40 transition">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-white text-base flex items-center gap-2">
+                ETH-USDC LP
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600/20 text-blue-400">20x</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-0.5">Earn $GIB rewards</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400">Farm APR</p>
+              <p class="text-lg font-extrabold text-emerald-400">46.2%</p>
+            </div>
+          </div>
+          <button type="button" onclick="openStakeLpModal('ETH-USDC', '20x', '46.2%')" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition">
+            Stake LP Tokens
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 3: STAKING -->
+      <div id="earn-staking" class="hidden">
+        <div class="glass rounded-2xl p-6 max-w-xl mx-auto space-y-4 border border-orange-500/30">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-bold text-white">Single-Sided $GIB Staking</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Auto-compounding rewards on Base Mainnet</p>
+            </div>
+            <span class="text-2xl font-extrabold text-orange-400">34.2% APY</span>
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-center text-xs bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+            <div>
+              <p class="text-slate-400">7 Days</p>
+              <p class="font-bold text-white mt-0.5">18.5% APY</p>
+            </div>
+            <div>
+              <p class="text-slate-400">30 Days</p>
+              <p class="font-bold text-white mt-0.5">26.0% APY</p>
+            </div>
+            <div>
+              <p class="text-slate-400">90 Days</p>
+              <p class="font-bold text-emerald-400 mt-0.5">34.2% APY</p>
+            </div>
+          </div>
+          <button type="button" onclick="openStakeGibModal()" class="w-full py-3 rounded-xl bg-gradient-to-r from-orange-500 to-blue-600 hover:opacity-95 text-white text-sm font-bold transition">
+            Stake $GIB Now
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-slate-800/80 py-6 mt-12 text-center text-xs text-slate-500">
+    <p>&copy; 2026 <strong class="text-slate-300">GibSwap DEX</strong>. Built for speed, security, and full decentralization.</p>
+  </footer>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // Token Prices (USD) & Balances
+    const prices = { ETH: 3420, USDC: 1, GIB: 0.45 };
+    const balances = { ETH: 0, USDC: 0, GIB: 0 };
+
+    // Inline SVG Token Icons (ETH, USDC, GIB)
+    const tokenIcons = {
+      ETH: `<svg viewBox="0 0 32 32" class="w-6 h-6" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="16" fill="#627EEA"/>
+        <path d="M16.498 4v8.87l7.497 3.35z" fill="#fff" fill-opacity=".6"/>
+        <path d="M16.498 4L9 16.22l7.498-3.35z" fill="#fff"/>
+        <path d="M16.498 21.968v6.027L24 17.616z" fill="#fff" fill-opacity=".6"/>
+        <path d="M16.498 27.995v-6.028L9 17.616z" fill="#fff"/>
+        <path d="M16.498 20.573l7.497-4.353-7.497-3.348z" fill="#fff" fill-opacity=".2"/>
+        <path d="M9 16.22l7.498 4.353v-7.701z" fill="#fff" fill-opacity=".6"/>
+      </svg>`,
+      USDC: `<svg viewBox="0 0 32 32" class="w-6 h-6" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="16" fill="#2775CA"/>
+        <path d="M20.022 18.124c0-2.124-1.28-2.852-3.84-3.156-1.828-.243-2.193-.728-2.193-1.578 0-.85.61-1.396 1.828-1.396 1.097 0 1.707.364 2.011 1.275a.458.458 0 00.427.303h.975a.416.416 0 00.427-.425v-.06a3.04 3.04 0 00-2.743-2.489V9.142c0-.243-.183-.425-.487-.486h-.915c-.243 0-.426.182-.487.486v1.396c-1.829.242-2.986 1.456-2.986 2.974 0 2.002 1.218 2.791 3.778 3.095 1.707.303 2.255.668 2.255 1.639 0 .97-.853 1.638-2.011 1.638-1.585 0-2.133-.667-2.316-1.578-.06-.242-.244-.364-.427-.364h-1.036a.416.416 0 00-.426.425v.06c.243 1.518 1.219 2.61 3.23 2.914v1.457c0 .242.183.425.487.485h.915c.243 0 .426-.182.487-.485V21.34c1.829-.303 3.047-1.578 3.047-3.217z" fill="#fff"/>
+        <path d="M12.892 24.497c-4.754-1.7-7.192-6.98-5.424-11.653.914-2.55 2.925-4.491 5.424-5.402.244-.121.365-.303.365-.607v-.85c0-.242-.121-.424-.365-.485-.061 0-.183 0-.244.06a10.895 10.895 0 00-7.13 13.717c1.096 3.4 3.717 6.01 7.13 7.102.244.121.488 0 .548-.243.061-.06.061-.122.061-.243v-.85c0-.182-.182-.424-.365-.546zm6.46-18.936c-.244-.122-.488 0-.548.242-.061.061-.061.122-.061.243v.85c0 .243.182.485.365.607 4.754 1.7 7.192 6.98 5.424 11.653-.914 2.55-2.925 4.491-5.424 5.402-.244.121-.365.303-.365.607v.85c0 .242.121.424.365.485.061 0 .183 0 .244-.06a10.895 10.895 0 007.13-13.717c-1.096-3.46-3.778-6.07-7.13-7.162z" fill="#fff"/>
+      </svg>`,
+      GIB: `<svg viewBox="0 0 100 100" class="w-6 h-6" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="50" r="48" fill="#0F172A" stroke="#2563EB" stroke-width="4"/>
+        <path d="M74 34C67 24 55 18 42 20C24 23 14 39 17 56C20 73 36 84 54 81C67 78 78 68 81 55H51V43H87" stroke="#2563EB" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="M64 49L44 49L52 41" stroke="#F97316" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>`
+    };
+
+    // Fallback avatar SVG otomatis untuk token dari tokens.json yang belum punya ikon khusus
+    function getTokenIcon(symbol) {
+      if (tokenIcons[symbol]) return tokenIcons[symbol];
+      const letter = (symbol || '?').slice(0, 2).toUpperCase();
+      return `<svg viewBox="0 0 32 32" class="w-6 h-6" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="16" cy="16" r="16" fill="#1E293B"/>
+        <text x="16" y="20.5" text-anchor="middle" fill="#60A5FA" font-size="11" font-weight="700" font-family="Inter, sans-serif">${letter}</text>
+      </svg>`;
+    }
+
+    function updateTokenIcons() {
+      const sellToken = document.getElementById('sellToken').value;
+      const buyToken = document.getElementById('buyToken').value;
+      document.getElementById('sellTokenIcon').innerHTML = getTokenIcon(sellToken);
+      document.getElementById('buyTokenIcon').innerHTML = getTokenIcon(buyToken);
+      document.getElementById('sellTokenLabel').innerText = sellToken;
+      document.getElementById('buyTokenLabel').innerText = buyToken;
+    }
+
+    // Custom Token Selector Modal Logic (Otomatis diperkaya dari tokens.json)
+    const tokenMeta = [
+      { symbol: 'ETH', name: 'Ethereum' },
+      { symbol: 'USDC', name: 'USD Coin' },
+      { symbol: 'GIB', name: 'GibSwap Token' }
+    ];
+    let activeTokenSide = 'sell';
+
+    // Muat daftar token resmi dari tokens.json
+    async function loadTokenList() {
+      try {
+        const res = await fetch('/tokens.json');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data.tokens)) return;
+
+        data.tokens.forEach(token => {
+          if (token.address) {
+            TOKEN_ADDRESSES[token.symbol] = token.address;
+          }
+          if (typeof token.decimals === 'number') {
+            TOKEN_DECIMALS[token.symbol] = token.decimals;
+          }
+          if (typeof prices[token.symbol] === 'undefined') {
+            prices[token.symbol] = token.symbol === 'USDT' || token.symbol === 'DAI' ? 1 : 1;
+          }
+          if (typeof balances[token.symbol] === 'undefined') {
+            balances[token.symbol] = 0;
+          }
+          if (!tokenMeta.some(t => t.symbol === token.symbol)) {
+            tokenMeta.push({ symbol: token.symbol, name: token.name });
+          }
+        });
+
+        renderTokenList();
+        updateTokenIcons();
+        console.log('Loaded tokens from tokens.json:', data.tokens.length);
+      } catch (err) {
+        console.warn('Failed to load tokens.json:', err);
+      }
+    }
+
+    function openTokenModal(side) {
+      activeTokenSide = side;
+      document.getElementById('tokenSearchInput').value = '';
+      renderTokenList();
+      document.getElementById('tokenSelectorModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTokenModal() {
+      document.getElementById('tokenSelectorModal').classList.add('hidden');
+    }
+
+    function renderTokenList() {
+      const query = document.getElementById('tokenSearchInput').value.trim().toLowerCase();
+      const container = document.getElementById('tokenListContainer');
+      const currentSelected = document.getElementById(activeTokenSide === 'sell' ? 'sellToken' : 'buyToken').value;
+
+      const filtered = tokenMeta.filter(
+        t => t.symbol.toLowerCase().includes(query) || t.name.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p class="text-center text-xs text-slate-500 py-6">No tokens found.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const isSelected = t.symbol === currentSelected;
+        return `
+          <button
+            type="button"
+            onclick="selectToken('${t.symbol}')"
+            class="w-full flex items-center justify-between p-3 rounded-2xl border transition ${
+              isSelected
+                ? 'bg-blue-600/15 border-blue-500/40'
+                : 'bg-slate-900/50 border-transparent hover:bg-slate-800/80 hover:border-slate-700'
+            }"
+          >
+            <div class="flex items-center gap-3 text-left">
+              <span class="w-8 h-8 rounded-full flex items-center justify-center shrink-0">${getTokenIcon(t.symbol)}</span>
+              <div>
+                <p class="text-sm font-bold text-white leading-tight">${t.symbol}</p>
+                <p class="text-xs text-slate-400">${t.name}</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-xs font-semibold text-slate-200">${(balances[t.symbol] || 0).toLocaleString('en-US')}</p>
+              <p class="text-[11px] text-slate-500">$${(prices[t.symbol] || 0).toLocaleString('en-US')}</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectToken(symbol) {
+      const targetEl = document.getElementById(activeTokenSide === 'sell' ? 'sellToken' : 'buyToken');
+      const otherEl = document.getElementById(activeTokenSide === 'sell' ? 'buyToken' : 'sellToken');
+
+      // Swap automatically if the user picks the same token as the opposite side
+      if (otherEl.value === symbol) {
+        otherEl.value = targetEl.value;
+      }
+      targetEl.value = symbol;
+      closeTokenModal();
+      calculateSwap();
+    }
+
+    // Custom Toast Notification (replaces alert)
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'border-blue-500/40 bg-slate-900/95 text-blue-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warning: 'border-orange-500/40 bg-slate-900/95 text-orange-200'
+      };
+      toast.className = `toast-anim pointer-events-auto p-3.5 rounded-2xl border shadow-xl text-xs font-medium flex items-center gap-2.5 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    // SPA Page Navigation
+    function switchPage(pageId) {
+      ['home', 'swap', 'earn'].forEach(p => {
+        const pageEl = document.getElementById('page-' + p);
+        if (pageEl) pageEl.classList.add('hidden');
+        const nav = document.getElementById('nav-' + p);
+        if (nav) {
+          nav.classList.remove('nav-active', 'text-white');
+          nav.classList.add('text-slate-400');
+        }
+        const mNav = document.getElementById('m-nav-' + p);
+        if (mNav) mNav.classList.replace('text-blue-400', 'text-slate-400');
+      });
+      const targetPage = document.getElementById('page-' + pageId);
+      if (targetPage) {
+        targetPage.classList.remove('hidden');
+        if (typeof gsap !== 'undefined') {
+          gsap.fromTo(targetPage, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out', clearProps: 'transform,opacity' });
+        }
+      }
+      const activeNav = document.getElementById('nav-' + pageId);
+      if (activeNav) {
+        activeNav.classList.add('nav-active');
+        activeNav.classList.remove('text-slate-400');
+      }
+      const activeMNav = document.getElementById('m-nav-' + pageId);
+      if (activeMNav) activeMNav.classList.replace('text-slate-400', 'text-blue-400');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (pageId === 'swap') {
+        requestAnimationFrame(() => updatePriceChart());
+      } else if (pageId === 'home' && typeof ScrollTrigger !== 'undefined') {
+        requestAnimationFrame(() => ScrollTrigger.refresh());
+      }
+    }
+
+    // Page 3 Sub-Tabs (Pools / Farming / Staking)
+    function filterEarn(tab) {
+      ['pool', 'farming', 'staking'].forEach(t => {
+        const earnEl = document.getElementById('earn-' + t);
+        if (earnEl) earnEl.classList.add('hidden');
+        const btn = document.getElementById('tab-' + t);
+        if (btn) {
+          btn.classList.remove('bg-blue-600', 'text-white');
+          btn.classList.add('text-slate-400');
+        }
+      });
+      const targetEarn = document.getElementById('earn-' + tab);
+      if (targetEarn) {
+        targetEarn.classList.remove('hidden');
+        if (typeof gsap !== 'undefined') {
+          gsap.fromTo(targetEarn, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' });
+        }
+      }
+      const activeBtn = document.getElementById('tab-' + tab);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-blue-600', 'text-white');
+        activeBtn.classList.remove('text-slate-400');
+      }
+    }
+
+    // Page 3 Sub-Tabs (Pools / Farming / Staking)
+    function filterEarn(tab) {
+      ['pool', 'farming', 'staking'].forEach(t => {
+        document.getElementById('earn-' + t).classList.add('hidden');
+        const btn = document.getElementById('tab-' + t);
+        btn.classList.remove('bg-blue-600', 'text-white');
+        btn.classList.add('text-slate-400');
+      });
+      const targetEarn = document.getElementById('earn-' + tab);
+      targetEarn.classList.remove('hidden');
+      if (typeof gsap !== 'undefined') {
+        gsap.fromTo(targetEarn, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' });
+      }
+      const activeBtn = document.getElementById('tab-' + tab);
+      activeBtn.classList.add('bg-blue-600', 'text-white');
+      activeBtn.classList.remove('text-slate-400');
+    }
+
+    // MetaMask / Web3 Integration (Ethers.js v6 + Base Mainnet)
+    let provider = null;
+    let signer = null;
+    let userAddress = null;
+
+    const BASE_CHAIN_ID_HEX = '0x2105'; // 8453 in hex
+    const BASE_NETWORK_PARAMS = {
+      chainId: BASE_CHAIN_ID_HEX,
+      chainName: 'Base Mainnet',
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: ['https://mainnet.base.org'],
+      blockExplorerUrls: ['https://basescan.org']
+    };
+
+    const ERC20_ABI = [
+      'function balanceOf(address owner) view returns (uint256)',
+      'function decimals() view returns (uint8)',
+      'function allowance(address owner, address spender) view returns (uint256)',
+      'function approve(address spender, uint256 amount) returns (bool)'
+    ];
+    const USDC_BASE_ADDRESS = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+    const TOKEN_ADDRESSES = {
+      ETH: '0x0000000000000000000000000000000000000000',
+      USDC: USDC_BASE_ADDRESS,
+      GIB: '' // Isi alamat kontrak resmi $GIB di Base Mainnet bila sudah live
+    };
+    const TOKEN_DECIMALS = { ETH: 18, USDC: 6, GIB: 18 };
+
+    async function connectWallet() {
+      const btnText = document.getElementById('walletText');
+      if (typeof window.ethereum !== 'undefined') {
+        try {
+          if (typeof ethers === 'undefined') {
+            showToast('Ethers.js belum termuat. Silakan muat ulang halaman.', 'warning');
+            return;
+          }
+          provider = new ethers.BrowserProvider(window.ethereum);
+          const accounts = await provider.send('eth_requestAccounts', []);
+          userAddress = accounts[0];
+          signer = await provider.getSigner();
+
+          await switchToBaseNetwork();
+
+          btnText.innerText = `${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+          showToast('Wallet connected to Base Mainnet!', 'success');
+
+          await Promise.all([updateEthBalance(), updateUsdcBalance()]);
+          calculateSwap();
+
+          window.ethereum.on('accountsChanged', handleAccountsChanged);
+          window.ethereum.on('chainChanged', () => window.location.reload());
+        } catch (err) {
+          console.error(err);
+          showToast('Wallet connection cancelled or failed.', 'warning');
+        }
+      } else {
+        showToast('Wallet not detected. Please install MetaMask or Coinbase Wallet.', 'warning');
+      }
+    }
+
+    async function switchToBaseNetwork() {
+      try {
+        await window.ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: BASE_CHAIN_ID_HEX }],
+        });
+      } catch (switchError) {
+        if (switchError.code === 4902) {
+          await window.ethereum.request({
+            method: 'wallet_addEthereumChain',
+            params: [BASE_NETWORK_PARAMS],
+          });
+        } else {
+          throw switchError;
+        }
+      }
+    }
+
+    async function updateEthBalance() {
+      if (!provider || !userAddress) return;
+      try {
+        const balanceWei = await provider.getBalance(userAddress);
+        balances.ETH = parseFloat(ethers.formatEther(balanceWei));
+      } catch (err) {
+        console.error('Failed to fetch ETH balance:', err);
+      }
+    }
+
+    async function updateUsdcBalance() {
+      if (!provider || !userAddress) return;
+      try {
+        const usdcContract = new ethers.Contract(USDC_BASE_ADDRESS, ERC20_ABI, provider);
+        const [rawBalance, decimals] = await Promise.all([
+          usdcContract.balanceOf(userAddress),
+          usdcContract.decimals()
+        ]);
+        balances.USDC = parseFloat(ethers.formatUnits(rawBalance, decimals));
+      } catch (err) {
+        console.error('Failed to fetch USDC balance:', err);
+      }
+    }
+
+    async function handleAccountsChanged(accounts) {
+      if (accounts.length === 0) {
+        userAddress = null;
+        document.getElementById('walletText').innerText = 'Connect Wallet';
+        showToast('Wallet disconnected.', 'info');
+      } else {
+        userAddress = accounts[0];
+        document.getElementById('walletText').innerText = `${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+        await Promise.all([updateEthBalance(), updateUsdcBalance()]);
+        calculateSwap();
+      }
+    }
+
+    // Swap Calculation
+    function calculateSwap() {
+      const sellToken = document.getElementById('sellToken').value;
+      const buyToken = document.getElementById('buyToken').value;
+      const amount = parseFloat(document.getElementById('sellAmount').value) || 0;
+
+      const sellUsdValue = amount * prices[sellToken];
+      const estimatedBuyRaw = sellUsdValue / prices[buyToken];
+      const rate = prices[sellToken] / prices[buyToken];
+
+      // Simulasi Price Impact saat mengetik berdasarkan ukuran transaksi vs kedalaman pool ($500k)
+      const poolDepthUsd = 500000;
+      const simulatedImpactRatio = sellUsdValue > 0 ? Math.min(0.15, sellUsdValue / (poolDepthUsd + sellUsdValue)) : 0;
+      const estimatedBuy = estimatedBuyRaw * (1 - simulatedImpactRatio);
+
+      document.getElementById('sellBalance').innerText = `${balances[sellToken].toLocaleString('en-US')} ${sellToken}`;
+      document.getElementById('buyBalance').innerText = `${balances[buyToken].toLocaleString('en-US')} ${buyToken}`;
+      document.getElementById('sellUsd').innerText = '≈ $' + sellUsdValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('buyAmount').value = estimatedBuy.toLocaleString('en-US', { maximumFractionDigits: 4 });
+      document.getElementById('rateInfo').innerText = `1 ${sellToken} = ${rate.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${buyToken}`;
+      updatePriceImpact(sellToken, buyToken, amount, estimatedBuy);
+      updateTokenIcons();
+      updatePriceChart();
+      if (typeof calculateLimitOrder === 'function' && activeSwapMode === 'limit') {
+        calculateLimitOrder(true);
+      }
+    }
+
+    // Limit Order Mode & Logic
+    let activeSwapMode = 'swap';
+    let limitExpiry = '7D';
+    const LIMIT_ORDERS_KEY = 'gibswap_limit_orders_v1';
+
+    function switchSwapMode(mode) {
+      activeSwapMode = mode;
+      const swapTab = document.getElementById('swapTabBtn');
+      const limitTab = document.getElementById('limitTabBtn');
+      const limitSection = document.getElementById('limitOrderSection');
+      const openOrdersBox = document.getElementById('openLimitOrdersContainer');
+      const swapBtn = document.getElementById('swapBtn');
+
+      if (mode === 'limit') {
+        swapTab.className = 'text-slate-400 hover:text-slate-200 font-semibold text-base border-b-2 border-transparent pb-1 transition';
+        limitTab.className = 'text-white font-bold text-base border-b-2 border-orange-500 pb-1 transition';
+        limitSection.classList.remove('hidden');
+        openOrdersBox.classList.remove('hidden');
+        swapBtn.innerText = 'Place Limit Order';
+        swapBtn.onclick = placeLimitOrder;
+        setLimitMarketPrice();
+        renderLimitOrders();
+      } else {
+        swapTab.className = 'text-white font-bold text-base border-b-2 border-blue-500 pb-1 transition';
+        limitTab.className = 'text-slate-400 hover:text-slate-200 font-semibold text-base border-b-2 border-transparent pb-1 transition';
+        limitSection.classList.add('hidden');
+        openOrdersBox.classList.add('hidden');
+        swapBtn.innerText = 'Confirm Swap';
+        swapBtn.onclick = executeSwap;
+        calculateSwap();
+      }
+    }
+
+    function setLimitMarketPrice() {
+      const sellTok = document.getElementById('sellToken').value;
+      const buyTok = document.getElementById('buyToken').value;
+      const marketRate = prices[sellTok] / prices[buyTok];
+      const targetInput = document.getElementById('limitTargetPrice');
+      if (targetInput) {
+        targetInput.value = marketRate >= 100 ? marketRate.toFixed(2) : marketRate.toFixed(4);
+      }
+      calculateLimitOrder();
+    }
+
+    function adjustLimitPrice(multiplier) {
+      const sellTok = document.getElementById('sellToken').value;
+      const buyTok = document.getElementById('buyToken').value;
+      const marketRate = prices[sellTok] / prices[buyTok];
+      const targetRate = marketRate * multiplier;
+      const targetInput = document.getElementById('limitTargetPrice');
+      if (targetInput) {
+        targetInput.value = targetRate >= 100 ? targetRate.toFixed(2) : targetRate.toFixed(4);
+      }
+      calculateLimitOrder();
+    }
+
+    function setLimitExpiry(exp) {
+      limitExpiry = exp;
+      ['1H', '1D', '7D', '30D'].forEach(t => {
+        const btn = document.getElementById('exp-' + t);
+        if (!btn) return;
+        btn.className = t === exp
+          ? 'px-2 py-1 rounded-lg bg-blue-600 text-white font-semibold transition'
+          : 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition';
+      });
+    }
+
+    function calculateLimitOrder(skipMarketReset = false) {
+      const sellTok = document.getElementById('sellToken').value;
+      const buyTok = document.getElementById('buyToken').value;
+      const sellAmt = parseFloat(document.getElementById('sellAmount').value) || 0;
+      const marketRate = prices[sellTok] / prices[buyTok];
+      const targetInput = document.getElementById('limitTargetPrice');
+      let targetPrice = parseFloat(targetInput?.value) || 0;
+
+      if (!skipMarketReset && targetPrice <= 0) targetPrice = marketRate;
+
+      document.getElementById('limitSellSymbolLabel').innerText = sellTok;
+      document.getElementById('limitBuySymbolLabel').innerText = buyTok;
+
+      const diffPct = marketRate > 0 ? ((targetPrice - marketRate) / marketRate) * 100 : 0;
+      const diffEl = document.getElementById('limitDiffText');
+      if (diffEl) {
+        diffEl.innerText = `Target vs Market: ${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%`;
+        diffEl.className = diffPct > 0
+          ? 'text-[11px] text-emerald-400 font-semibold'
+          : diffPct < 0
+            ? 'text-[11px] text-amber-400 font-semibold'
+            : 'text-[11px] text-slate-400';
+      }
+
+      const estimatedBuy = sellAmt * targetPrice;
+      document.getElementById('buyAmount').value = estimatedBuy.toLocaleString('en-US', { maximumFractionDigits: 4 });
+      document.getElementById('rateInfo').innerText = `Limit: 1 ${sellTok} = ${targetPrice.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${buyTok}`;
+    }
+
+    function loadLimitOrders() {
+      try {
+        const raw = localStorage.getItem(LIMIT_ORDERS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveLimitOrders(list) {
+      try {
+        localStorage.setItem(LIMIT_ORDERS_KEY, JSON.stringify(list.slice(0, 20)));
+      } catch (err) {
+        console.warn('Gagal menyimpan limit orders:', err);
+      }
+    }
+
+    async function placeLimitOrder() {
+      const sellTok = document.getElementById('sellToken').value;
+      const buyTok = document.getElementById('buyToken').value;
+      const sellAmt = parseFloat(document.getElementById('sellAmount').value) || 0;
+      const targetPrice = parseFloat(document.getElementById('limitTargetPrice').value) || 0;
+
+      if (!signer || !userAddress) {
+        showToast('Please connect your wallet first to place a limit order.', 'warning');
+        await connectWallet();
+        if (!signer || !userAddress) return;
+      }
+
+      if (sellAmt <= 0 || targetPrice <= 0) {
+        showToast('Enter a valid amount and target price.', 'warning');
+        return;
+      }
+
+      const orders = loadLimitOrders();
+      orders.unshift({
+        id: Date.now().toString(),
+        owner: userAddress,
+        sellTok,
+        buyTok,
+        sellAmt,
+        targetPrice,
+        buyAmt: sellAmt * targetPrice,
+        expiry: limitExpiry,
+        status: 'Open'
+      });
+      saveLimitOrders(orders);
+      renderLimitOrders();
+      showToast(`Limit order placed: ${sellAmt} ${sellTok} → ${buyTok} @ ${targetPrice}`, 'success');
+    }
+
+    function cancelLimitOrder(id) {
+      const orders = loadLimitOrders().filter(o => o.id !== id);
+      saveLimitOrders(orders);
+      renderLimitOrders();
+      showToast('Limit order cancelled.', 'info');
+    }
+
+    function renderLimitOrders() {
+      const container = document.getElementById('openLimitOrdersList');
+      if (!container) return;
+      const orders = loadLimitOrders();
+      if (orders.length === 0) {
+        container.innerHTML = `<p class="text-slate-500 text-center py-2 text-[11px]">No open limit orders.</p>`;
+        return;
+      }
+      container.innerHTML = orders.map(o => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 gap-2">
+          <div class="min-w-0">
+            <p class="font-semibold text-slate-200 text-[11px] truncate">${o.sellAmt} ${o.sellTok} → ${o.buyAmt.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${o.buyTok}</p>
+            <p class="text-[10px] text-slate-400">@ ${o.targetPrice} ${o.buyTok} • Exp: ${o.expiry}</p>
+          </div>
+          <button type="button" onclick="cancelLimitOrder('${o.id}')" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[10px] font-bold shrink-0 transition">
+            Cancel
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // Price Chart Logic (Uniswap V3 Style + Responsive Canvas)
+    let currentChartTimeframe = '1D';
+    const timeframeLabels = { '1H': 'Past Hour', '1D': 'Past Day', '1W': 'Past Week', '1M': 'Past Month' };
+    const timeframeVolatility = { '1H': 0.008, '1D': 0.025, '1W': 0.06, '1M': 0.12 };
+
+    function setChartTimeframe(tf) {
+      currentChartTimeframe = tf;
+      ['1H', '1D', '1W', '1M'].forEach(t => {
+        const btn = document.getElementById('tf-' + t);
+        if (!btn) return;
+        if (t === tf) {
+          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white transition';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 hover:text-white transition';
+        }
+      });
+      document.getElementById('chartTimeLabel').innerText = timeframeLabels[tf] || 'Past Day';
+      updatePriceChart();
+    }
+
+    function generateChartSeries(baseRate, tf) {
+      const points = 32;
+      const vol = timeframeVolatility[tf] || 0.025;
+      const series = [];
+      let value = baseRate * (1 - vol * 0.45);
+      for (let i = 0; i < points - 1; i++) {
+        const wave = Math.sin(i * 0.55) * 0.35 + Math.cos(i * 0.9) * 0.25;
+        value = Math.max(baseRate * 0.7, value + baseRate * vol * 0.14 * wave);
+        series.push(value);
+      }
+      series.push(baseRate);
+      return series;
+    }
+
+    function updatePriceChart() {
+      const canvas = document.getElementById('priceChartCanvas');
+      if (!canvas) return;
+      const sellToken = document.getElementById('sellToken').value;
+      const buyToken = document.getElementById('buyToken').value;
+      const rate = prices[sellToken] / prices[buyToken];
+
+      document.getElementById('chartPairTitle').innerText = `${sellToken} / ${buyToken}`;
+      document.getElementById('chartIconA').innerHTML = tokenIcons[sellToken] || '';
+      document.getElementById('chartIconB').innerHTML = tokenIcons[buyToken] || '';
+
+      const formattedRate = rate >= 100
+        ? rate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : rate.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      document.getElementById('chartLivePrice').innerText = `${formattedRate} ${buyToken}`;
+
+      const series = generateChartSeries(rate, currentChartTimeframe);
+      const first = series[0];
+      const last = series[series.length - 1];
+      const pctChange = ((last - first) / first) * 100;
+      const isUp = pctChange >= 0;
+
+      const changeEl = document.getElementById('chartPriceChange');
+      changeEl.innerText = `${isUp ? '+' : ''}${pctChange.toFixed(2)}%`;
+      changeEl.className = `text-xs font-bold px-2 py-0.5 rounded-lg ${
+        isUp ? 'text-emerald-400 bg-emerald-500/15' : 'text-rose-400 bg-rose-500/15'
+      }`;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const padX = 8;
+      const padY = 16;
+      const minVal = Math.min(...series);
+      const maxVal = Math.max(...series);
+      const range = maxVal - minVal || 1;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle horizontal grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 3; g++) {
+        const y = padY + ((h - padY * 2) / 3) * g;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(w - padX, y);
+        ctx.stroke();
+      }
+
+      const coords = series.map((val, idx) => ({
+        x: padX + (idx / (series.length - 1)) * (w - padX * 2),
+        y: h - padY - ((val - minVal) / range) * (h - padY * 2)
+      }));
+
+      // Area gradient fill
+      const lineColor = isUp ? '#10B981' : '#F43F5E';
+      const grad = ctx.createLinearGradient(0, padY, 0, h);
+      grad.addColorStop(0, isUp ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.28)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+
+      ctx.beginPath();
+      ctx.moveTo(coords[0].x, h - padY);
+      coords.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(coords[coords.length - 1].x, h - padY);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Line stroke
+      ctx.beginPath();
+      ctx.moveTo(coords[0].x, coords[0].y);
+      coords.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Pulsing end dot
+      const lastPt = coords[coords.length - 1];
+      ctx.beginPath();
+      ctx.arc(lastPt.x, lastPt.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = lineColor;
+      ctx.fill();
+    }
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('page-swap').classList.contains('hidden')) {
+        updatePriceChart();
+      }
+    });
+
+    // Render initial token icons on load
+    updateTokenIcons();
+
+    function setPercent(pct) {
+      const sellToken = document.getElementById('sellToken').value;
+      document.getElementById('sellAmount').value = (balances[sellToken] * pct).toFixed(4);
+      calculateSwap();
+    }
+
+    function reverseTokens() {
+      const sellEl = document.getElementById('sellToken');
+      const buyEl = document.getElementById('buyToken');
+      const temp = sellEl.value;
+      sellEl.value = buyEl.value;
+      buyEl.value = temp;
+      calculateSwap();
+    }
+
+    function toggleSlippage() {
+      document.getElementById('slippagePanel').classList.toggle('hidden');
+    }
+
+    function setSlippage(val) {
+      document.getElementById('slippageLabel').innerText = val;
+      document.getElementById('slippagePanel').classList.add('hidden');
+      showToast(`Slippage tolerance set to ${val}`, 'info');
+    }
+
+    // Potong desimal berlebih agar ethers.parseUnits tidak error (misal USDC maks 6 desimal)
+    function normalizeDecimalInput(valStr, decimals) {
+      const cleaned = String(valStr || '').trim().replace(',', '.');
+      if (!cleaned || isNaN(Number(cleaned))) return '0';
+      const [intPart, fracPart] = cleaned.split('.');
+      if (!fracPart) return intPart || '0';
+      return `${intPart || '0'}.${fracPart.slice(0, decimals)}`;
+    }
+
+    // Hitung & tampilkan Price Impact (hijau < 1%, kuning 1-3%, merah > 3%)
+    function updatePriceImpact(sellToken, buyToken, sellAmt, buyAmt) {
+      const el = document.getElementById('priceImpactText');
+      if (!el || !sellAmt || sellAmt <= 0 || !buyAmt || buyAmt <= 0) {
+        if (el) {
+          el.innerText = '< 0.01%';
+          el.className = 'text-emerald-400 font-semibold';
+        }
+        return;
+      }
+
+      const sellUsd = sellAmt * (prices[sellToken] || 0);
+      const buyUsd = buyAmt * (prices[buyToken] || 0);
+      const impact = sellUsd > 0 ? Math.max(0, ((sellUsd - buyUsd) / sellUsd) * 100) : 0;
+
+      if (impact < 0.01) {
+        el.innerText = '< 0.01%';
+        el.className = 'text-emerald-400 font-semibold';
+      } else if (impact < 1) {
+        el.innerText = `${impact.toFixed(2)}%`;
+        el.className = 'text-emerald-400 font-semibold';
+      } else if (impact < 3) {
+        el.innerText = `${impact.toFixed(2)}%`;
+        el.className = 'text-amber-400 font-semibold';
+      } else {
+        el.innerText = `${impact.toFixed(2)}% (High!)`;
+        el.className = 'text-rose-400 font-bold';
+      }
+    }
+
+    // Estimasi biaya gas asli di Base Mainnet menggunakan ethers.js v6
+    async function estimateSwapGas(txPayload) {
+      const el = document.getElementById('estimatedGasText');
+      if (!el || !provider || !txPayload?.to || !txPayload?.data) return null;
+
+      try {
+        const [gasLimit, feeData] = await Promise.all([
+          provider.estimateGas({
+            from: userAddress,
+            to: txPayload.to,
+            data: txPayload.data,
+            value: txPayload.value ? BigInt(txPayload.value) : 0n
+          }),
+          provider.getFeeData()
+        ]);
+
+        const gasPrice = feeData.maxFeePerGas || feeData.gasPrice || 0n;
+        const totalFeeWei = gasLimit * gasPrice;
+        const totalFeeEth = parseFloat(ethers.formatEther(totalFeeWei));
+        const totalFeeUsd = totalFeeEth * (prices.ETH || 3420);
+
+        el.innerText = `~$${totalFeeUsd < 0.01 ? '< 0.01' : totalFeeUsd.toFixed(2)} (${totalFeeEth.toFixed(6)} ETH)`;
+        return { gasLimit, totalFeeEth, totalFeeUsd };
+      } catch (err) {
+        console.warn('estimateGas gagal:', err);
+        el.innerText = '~$0.04 (Est.)';
+        return null;
+      }
+    }
+
+    // 1. Cek izin (allowance) token ERC-20 ke kontrak router/spender
+    async function checkAllowance(tokenSymbol, spenderAddress, requiredAmountWei) {
+      if (tokenSymbol === 'ETH' || !spenderAddress || !provider || !userAddress) return true;
+      const tokenAddr = TOKEN_ADDRESSES[tokenSymbol];
+      if (!tokenAddr) return false;
+      const contract = new ethers.Contract(tokenAddr, ERC20_ABI, provider);
+      const currentAllowance = await contract.allowance(userAddress, spenderAddress);
+      return currentAllowance >= requiredAmountWei;
+    }
+
+    // 2. Minta tanda tangan approve() jika allowance belum mencukupi
+    async function approveToken(tokenSymbol, spenderAddress, amountWei) {
+      const tokenAddr = TOKEN_ADDRESSES[tokenSymbol];
+      if (!tokenAddr || !signer) throw new Error('Token contract or signer not ready.');
+      const contract = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
+      const tx = await contract.approve(spenderAddress, amountWei);
+      addTxHistory({
+        hash: tx.hash,
+        label: `Approve ${tokenSymbol}`,
+        status: 'pending'
+      });
+      showToast(`Approval sent! Waiting confirmation...`, 'info');
+      try {
+        await tx.wait();
+        updateTxStatus(tx.hash, 'confirmed');
+        showToast(`${tokenSymbol} approved successfully!`, 'success');
+      } catch (err) {
+        updateTxStatus(tx.hash, 'failed');
+        throw err;
+      }
+    }
+
+    // Riwayat Transaksi & Block Explorer (localStorage + BaseScan)
+    const TX_HISTORY_KEY = 'gibswap_tx_history_v1';
+
+    function loadTxHistory() {
+      try {
+        const raw = localStorage.getItem(TX_HISTORY_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveTxHistory(list) {
+      try {
+        localStorage.setItem(TX_HISTORY_KEY, JSON.stringify(list.slice(0, 15)));
+      } catch (err) {
+        console.warn('Gagal menyimpan txHistory:', err);
+      }
+    }
+
+    function addTxHistory(entry) {
+      const list = loadTxHistory();
+      list.unshift({
+        hash: entry.hash,
+        label: entry.label,
+        status: entry.status || 'pending',
+        timestamp: Date.now()
+      });
+      saveTxHistory(list);
+      renderTxHistory();
+    }
+
+    function updateTxStatus(hash, status) {
+      const list = loadTxHistory().map(item =>
+        item.hash === hash ? { ...item, status } : item
+      );
+      saveTxHistory(list);
+      renderTxHistory();
+    }
+
+    function clearTxHistory() {
+      localStorage.removeItem(TX_HISTORY_KEY);
+      renderTxHistory();
+      showToast('Transaction history cleared.', 'info');
+    }
+
+    function renderTxHistory() {
+      const container = document.getElementById('txHistoryList');
+      if (!container) return;
+      const list = loadTxHistory();
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-slate-500 text-center py-2 text-[11px]">No transactions yet.</p>`;
+        return;
+      }
+
+      const statusBadge = {
+        pending: '<span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-[10px] font-bold">Pending</span>',
+        confirmed: '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Confirmed</span>',
+        failed: '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 text-[10px] font-bold">Failed</span>'
+      };
+
+      container.innerHTML = list.map(tx => {
+        const shortHash = `${tx.hash.slice(0, 6)}...${tx.hash.slice(-4)}`;
+        const explorerUrl = `https://basescan.org/tx/${tx.hash}`;
+        return `
+          <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="min-w-0">
+              <p class="font-semibold text-slate-200 truncate text-[11px]">${tx.label}</p>
+              <a href="${explorerUrl}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-blue-400 hover:text-blue-300 font-mono flex items-center gap-1">
+                ${shortHash} <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+              </a>
+            </div>
+            ${statusBadge[tx.status] || statusBadge.pending}
+          </div>
+        `;
+      }).join('');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    // 3. Alur Eksekusi Swap Asli (/api/quote -> checkAllowance -> approve -> sendTransaction)
+    async function executeSwap() {
+      const swapBtn = document.getElementById('swapBtn');
+      const sellAmtRaw = document.getElementById('sellAmount')?.value;
+      const sellTok = document.getElementById('sellToken')?.value;
+      const buyTok = document.getElementById('buyToken')?.value;
+      const slippageText = document.getElementById('slippageLabel')?.innerText || '0.5%';
+      const slippageBps = Math.round((parseFloat(slippageText) || 0.5) * 100);
+
+      if (!sellAmtRaw || parseFloat(sellAmtRaw) <= 0) {
+        showToast('Please enter a valid swap amount.', 'warning');
+        return;
+      }
+
+      if (typeof ethers === 'undefined') {
+        showToast('Library ethers.js gagal dimuat. Muat ulang halaman.', 'warning');
+        return;
+      }
+
+      if (!signer || !userAddress) {
+        await connectWallet();
+        if (!signer || !userAddress) return;
+      }
+
+      const originalBtnText = swapBtn ? swapBtn.innerText : 'Confirm Swap';
+      const setBtnState = (text, disabled) => {
+        if (!swapBtn) return;
+        swapBtn.innerText = text;
+        swapBtn.disabled = disabled;
+      };
+
+      try {
+        const decimals = TOKEN_DECIMALS[sellTok] ?? 18;
+        const safeAmtStr = normalizeDecimalInput(sellAmtRaw, decimals);
+        const amountWei = ethers.parseUnits(safeAmtStr, decimals);
+
+        // Step A: Ambil quote & data transaksi dari /api/quote
+        setBtnState('Fetching Quote...', true);
+        const quoteRes = await fetch('/api/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sellToken: TOKEN_ADDRESSES[sellTok] || sellTok,
+            buyToken: TOKEN_ADDRESSES[buyTok] || buyTok,
+            sellAmount: amountWei.toString(),
+            taker: userAddress,
+            chainId: '8453',
+            slippageBps: String(slippageBps)
+          })
+        });
+
+        const quoteData = await quoteRes.json();
+        if (!quoteRes.ok) {
+          throw new Error(quoteData.error || 'Failed to fetch swap quote from /api/quote');
+        }
+
+        // Step B: Jika bukan native ETH & ada spender/allowanceTarget, cek & approve ERC-20
+        const txPayload = quoteData.raw?.swap || quoteData.quote?.transaction || quoteData.transaction;
+        const spender = quoteData.raw?.permit2?.spender || txPayload?.to;
+
+        if (sellTok !== 'ETH' && spender) {
+          setBtnState('Checking Allowance...', true);
+          const hasAllowance = await checkAllowance(sellTok, spender, amountWei);
+          if (!hasAllowance) {
+            setBtnState(`Approving ${sellTok}...`, true);
+            await approveToken(sellTok, spender, amountWei);
+          }
+        }
+
+        // Step C: Kirim transaksi swap asli ke jaringan Base Mainnet
+        if (!txPayload || !txPayload.to || !txPayload.data) {
+          throw new Error('Quote diterima, tetapi data transaksi siap kirim belum tersedia dari API.');
+        }
+
+        // Update Price Impact dari hasil quote asli & hitung estimasi gas sebelum popup wallet
+        if (quoteData.buyAmount) {
+          const buyDecimals = TOKEN_DECIMALS[buyTok] ?? 18;
+          const buyAmtNum = parseFloat(ethers.formatUnits(quoteData.buyAmount, buyDecimals));
+          updatePriceImpact(sellTok, buyTok, parseFloat(safeAmtStr), buyAmtNum);
+        }
+        await estimateSwapGas(txPayload);
+
+        setBtnState('Confirm in Wallet...', true);
+        const tx = await signer.sendTransaction({
+          to: txPayload.to,
+          data: txPayload.data,
+          value: txPayload.value ? BigInt(txPayload.value) : 0n
+        });
+
+        addTxHistory({
+          hash: tx.hash,
+          label: `Swap ${safeAmtStr} ${sellTok} → ${buyTok}`,
+          status: 'pending'
+        });
+
+        setBtnState('Swapping on Base...', true);
+        showToast(`Swap submitted! Hash: ${tx.hash.slice(0, 10)}...`, 'info');
+        try {
+          await tx.wait();
+          updateTxStatus(tx.hash, 'confirmed');
+        } catch (waitErr) {
+          updateTxStatus(tx.hash, 'failed');
+          throw waitErr;
+        }
+
+        showToast(`Swap confirmed! ${safeAmtStr} ${sellTok} → ${buyTok}`, 'success');
+        if (typeof updateEthBalance === 'function') await updateEthBalance();
+        if (typeof updateUsdcBalance === 'function') await updateUsdcBalance();
+        calculateSwap();
+      } catch (err) {
+        console.error('Swap error:', err);
+        const msg = err?.shortMessage || err?.message || 'Swap gagal atau dibatalkan.';
+        showToast(msg, 'warning');
+      } finally {
+        setBtnState(originalBtnText, false);
+      }
+    }
+
+    // Add Liquidity Modal Logic
+    let activeLpPair = { tokenA: 'ETH', tokenB: 'USDC' };
+
+    function openAddLiquidityModal(tokenA, tokenB, tier, apr) {
+      activeLpPair = { tokenA, tokenB };
+      document.getElementById('lpPairTitle').innerText = `${tokenA} / ${tokenB} Pool`;
+      document.getElementById('lpFeeTierBadge').innerText = tier;
+      document.getElementById('lpAprValue').innerText = apr;
+      document.getElementById('lpTokenALabel').innerText = tokenA;
+      document.getElementById('lpTokenBLabel').innerText = tokenB;
+      document.getElementById('lpBalanceA').innerText = `${balances[tokenA].toLocaleString('en-US')} ${tokenA}`;
+      document.getElementById('lpBalanceB').innerText = `${balances[tokenB].toLocaleString('en-US')} ${tokenB}`;
+      document.getElementById('lpAmountA').value = '';
+      document.getElementById('lpAmountB').value = '';
+
+      const ratio = prices[tokenA] / prices[tokenB];
+      document.getElementById('lpRatioValue').innerText = `1 ${tokenA} = ${ratio.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${tokenB}`;
+
+      document.getElementById('addLiquidityModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeAddLiquidityModal() {
+      document.getElementById('addLiquidityModal').classList.add('hidden');
+    }
+
+    function calculateLpPair(source) {
+      const { tokenA, tokenB } = activeLpPair;
+      const inputA = document.getElementById('lpAmountA');
+      const inputB = document.getElementById('lpAmountB');
+      if (source === 'A') {
+        const valA = parseFloat(inputA.value);
+        inputB.value = (!isNaN(valA) && valA > 0) ? ((valA * prices[tokenA]) / prices[tokenB]).toFixed(4) : '';
+      } else {
+        const valB = parseFloat(inputB.value);
+        inputA.value = (!isNaN(valB) && valB > 0) ? ((valB * prices[tokenB]) / prices[tokenA]).toFixed(4) : '';
+      }
+    }
+
+    function setLpMax(side) {
+      const { tokenA, tokenB } = activeLpPair;
+      if (side === 'A') {
+        document.getElementById('lpAmountA').value = balances[tokenA];
+        calculateLpPair('A');
+      } else {
+        document.getElementById('lpAmountB').value = balances[tokenB];
+        calculateLpPair('B');
+      }
+    }
+
+    function submitAddLiquidity() {
+      const amtA = document.getElementById('lpAmountA').value;
+      const amtB = document.getElementById('lpAmountB').value;
+      if (!amtA || !amtB || parseFloat(amtA) <= 0 || parseFloat(amtB) <= 0) {
+        showToast('Please enter valid liquidity amounts.', 'warning');
+        return;
+      }
+      closeAddLiquidityModal();
+      showToast(`Liquidity added: ${amtA} ${activeLpPair.tokenA} + ${amtB} ${activeLpPair.tokenB}`, 'success');
+    }
+
+    // Stake LP Modal Logic (Farming)
+    let activeFarm = { pair: 'GIB-ETH', multiplier: '40x', apr: '112.4%' };
+    const lpBalances = { 'GIB-ETH': 0, 'ETH-USDC': 0 };
+
+    function openStakeLpModal(pair, multiplier, apr) {
+      activeFarm = { pair, multiplier, apr };
+      document.getElementById('stakeLpPairTitle').innerText = `${pair} LP Farm`;
+      document.getElementById('stakeLpMultiplierBadge').innerText = `${multiplier} Multiplier`;
+      document.getElementById('stakeLpAprValue').innerText = apr;
+      document.getElementById('stakeLpTokenLabel').innerText = `${pair} LP`;
+      document.getElementById('stakeLpBalance').innerText = `${(lpBalances[pair] || 0).toLocaleString('en-US')} LP`;
+      document.getElementById('stakeLpAmount').value = '';
+      document.getElementById('stakeLpModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeStakeLpModal() {
+      document.getElementById('stakeLpModal').classList.add('hidden');
+    }
+
+    function setStakeLpPercent(pct) {
+      const bal = lpBalances[activeFarm.pair] || 0;
+      document.getElementById('stakeLpAmount').value = bal > 0 ? (bal * pct).toFixed(4) : '';
+    }
+
+    function submitStakeLp() {
+      const amt = document.getElementById('stakeLpAmount').value;
+      if (!amt || parseFloat(amt) <= 0) {
+        showToast(`Please enter a valid ${activeFarm.pair} LP amount.`, 'warning');
+        return;
+      }
+      closeStakeLpModal();
+      showToast(`Staked ${amt} ${activeFarm.pair} LP successfully!`, 'success');
+    }
+
+    // Stake $GIB Modal Logic (Staking)
+    let selectedGibLockDays = 90;
+    let selectedGibApy = '34.2%';
+
+    function openStakeGibModal() {
+      document.getElementById('stakeGibBalance').innerText = `${(balances.GIB || 0).toLocaleString('en-US')} GIB`;
+      document.getElementById('stakeGibAmount').value = '';
+      selectGibLockPeriod(selectedGibLockDays, selectedGibApy);
+      document.getElementById('stakeGibModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeStakeGibModal() {
+      document.getElementById('stakeGibModal').classList.add('hidden');
+    }
+
+    function setStakeGibPercent(pct) {
+      const bal = balances.GIB || 0;
+      document.getElementById('stakeGibAmount').value = bal > 0 ? (bal * pct).toFixed(4) : '';
+    }
+
+    function selectGibLockPeriod(days, apy) {
+      selectedGibLockDays = days;
+      selectedGibApy = apy;
+      [7, 30, 90].forEach(d => {
+        const btn = document.getElementById('lock-' + d);
+        if (d === days) {
+          btn.className = 'py-2 rounded-xl border border-orange-500/60 bg-orange-500/20 text-xs font-bold text-orange-400 transition';
+        } else {
+          btn.className = 'py-2 rounded-xl border border-slate-700 bg-slate-900/70 text-xs font-bold text-slate-300 hover:border-orange-500/50 transition';
+        }
+      });
+      document.getElementById('stakeGibApyValue').innerText = apy;
+      document.getElementById('stakeGibDurationValue').innerText = `${days} Days`;
+    }
+
+    function submitStakeGib() {
+      const amt = document.getElementById('stakeGibAmount').value;
+      if (!amt || parseFloat(amt) <= 0) {
+        showToast('Please enter a valid $GIB amount to stake.', 'warning');
+        return;
+      }
+      closeStakeGibModal();
+      showToast(`Staked ${amt} $GIB for ${selectedGibLockDays} days at ${selectedGibApy} APY!`, 'success');
+    }
+
+    // Close modal when clicking outside the card
+    document.getElementById('addLiquidityModal').addEventListener('click', (e) => {
+      if (e.target.id === 'addLiquidityModal') closeAddLiquidityModal();
+    });
+    document.getElementById('tokenSelectorModal').addEventListener('click', (e) => {
+      if (e.target.id === 'tokenSelectorModal') closeTokenModal();
+    });
+    document.getElementById('stakeLpModal').addEventListener('click', (e) => {
+      if (e.target.id === 'stakeLpModal') closeStakeLpModal();
+    });
+    document.getElementById('stakeGibModal').addEventListener('click', (e) => {
+      if (e.target.id === 'stakeGibModal') closeStakeGibModal();
+    });
+
+    // GSAP + ScrollTrigger Animations for Info Page (#page-home)
+    function initInfoPageAnimations() {
+      if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+      gsap.registerPlugin(ScrollTrigger);
+
+      // Hero section entrance
+      gsap.from('#page-home > div:nth-of-type(2) > *', {
+        y: 28,
+        opacity: 0,
+        duration: 0.75,
+        stagger: 0.1,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity'
+      });
+
+      // Advantages cards stagger on scroll
+      gsap.from('#page-home .grid.md\\:grid-cols-3 > div', {
+        y: 36,
+        opacity: 0,
+        duration: 0.7,
+        stagger: 0.14,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#page-home .grid.md\\:grid-cols-3',
+          start: 'top 85%',
+          once: true
+        }
+      });
+
+      // Protocol Documentation reveal
+      gsap.from('#documentation', {
+        y: 40,
+        opacity: 0,
+        duration: 0.8,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#documentation',
+          start: 'top 85%',
+          once: true
+        }
+      });
+
+      // Roadmap cards stagger on scroll
+      gsap.from('#page-home .grid.sm\\:grid-cols-2.lg\\:grid-cols-4 > div', {
+        y: 36,
+        opacity: 0,
+        duration: 0.65,
+        stagger: 0.12,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#page-home .grid.sm\\:grid-cols-2.lg\\:grid-cols-4',
+          start: 'top 85%',
+          once: true
+        }
+      });
+
+      // Subtle parallax motion on Hero background logo following mouse
+      const pageHome = document.getElementById('page-home');
+      const heroLogo = pageHome.querySelector('.hero-bg-logo');
+      if (pageHome && heroLogo) {
+        pageHome.addEventListener('mousemove', (e) => {
+          const x = (e.clientX / window.innerWidth - 0.5) * 28;
+          const y = (e.clientY / window.innerHeight - 0.5) * 20;
+          gsap.to(heroLogo, { x, y, duration: 1.2, ease: 'power2.out', overwrite: 'auto' });
+        });
+      }
+
+      // Smooth hover lift motion on Info cards
+      document.querySelectorAll('#page-home .glass').forEach((card) => {
+        card.addEventListener('mouseenter', () => {
+          gsap.to(card, { y: -4, duration: 0.25, ease: 'power2.out', overwrite: 'auto' });
+        });
+        card.addEventListener('mouseleave', () => {
+          gsap.to(card, { y: 0, duration: 0.25, ease: 'power2.out', overwrite: 'auto' });
+        });
+      });
+
+      // Initialize Lenis Smooth Scrolling & sync with GSAP ScrollTrigger
+      if (typeof Lenis !== 'undefined') {
+        const lenis = new Lenis({
+          duration: 1.2,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: true
+        });
+        lenis.on('scroll', ScrollTrigger.update);
+        gsap.ticker.add((time) => {
+          lenis.raf(time * 1000);
+        });
+        gsap.ticker.lagSmoothing(0);
+      }
+    }
+
+    window.addEventListener('load', initInfoPageAnimations);
+
+    // Real-time Prices from CoinGecko API with Automatic Fallback to Coinbase & Binance
+    async function fetchCoinGeckoPrices(isManual = false) {
+      const icon = document.getElementById('refreshPriceIcon');
+      if (icon && isManual) icon.classList.add('animate-spin');
+
+      let updated = false;
+      let source = '';
+
+      // 1. Coba CoinGecko terlebih dahulu
+      try {
+        const res = await fetch(
+          'https://api.coingecko.com/api/v3/simple/price?ids=ethereum,usd-coin&vs_currencies=usd&include_24hr_change=true'
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ethereum?.usd) {
+            prices.ETH = data.ethereum.usd;
+            updated = true;
+            source = 'CoinGecko';
+          }
+          if (data['usd-coin']?.usd) {
+            prices.USDC = data['usd-coin'].usd;
+          }
+        }
+      } catch (err) {
+        console.warn('CoinGecko gagal, mencoba fallback Coinbase...', err);
+      }
+
+      // 2. Fallback ke Coinbase Public API (Sangat stabil & tanpa API Key)
+      if (!updated) {
+        try {
+          const res = await fetch('https://api.coinbase.com/v2/prices/ETH-USD/spot');
+          if (res.ok) {
+            const json = await res.json();
+            const ethPrice = parseFloat(json.data?.amount);
+            if (!isNaN(ethPrice)) {
+              prices.ETH = ethPrice;
+              prices.USDC = 1;
+              updated = true;
+              source = 'Coinbase';
+            }
+          }
+        } catch (err) {
+          console.warn('Coinbase gagal, mencoba fallback Binance...', err);
+        }
+      }
+
+      // 3. Fallback ke Binance Public REST API
+      if (!updated) {
+        try {
+          const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDC');
+          if (res.ok) {
+            const json = await res.json();
+            const ethPrice = parseFloat(json.price);
+            if (!isNaN(ethPrice)) {
+              prices.ETH = ethPrice;
+              prices.USDC = 1;
+              updated = true;
+              source = 'Binance';
+            }
+          }
+        } catch (err) {
+          console.warn('Semua API harga gagal:', err);
+        }
+      }
+
+      // Update Swap calculation & Price Chart automatically
+      if (updated) {
+        calculateSwap();
+        if (isManual) {
+          showToast(`Live price (${source}): 1 ETH = $${prices.ETH.toLocaleString('en-US')}`, 'success');
+        }
+      } else if (isManual) {
+        showToast('Semua API harga sedang sibuk. Menggunakan harga cache.', 'warning');
+      }
+
+      if (icon && isManual) {
+        setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    // Fetch live prices immediately on load, then refresh every 60 seconds (safe from rate limits)
+    renderTxHistory();
+    loadTokenList();
+    fetchCoinGeckoPrices();
+    setInterval(fetchCoinGeckoPrices, 60000);
+  </script>
+</body>
+</html>
